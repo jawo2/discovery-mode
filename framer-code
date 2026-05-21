@@ -1,0 +1,646 @@
+import * as React from "react"
+
+const PIPEDREAM_URL = "https://eoe4s1b6uq107kb.m.pipedream.net"
+
+type Recommendation = {
+    title: string
+    artist: string
+    why: string
+    open_search: string
+    albumArt?: string
+    spotifyUrl?: string
+    previewUrl?: string
+}
+
+type Message = {
+    role: "user" | "assistant"
+    content?: string
+    summary?: string
+    recommendations?: Recommendation[]
+}
+
+const CARD = 180
+const GAP = 10
+
+const PROMPTS = [
+    "Getting ready for a party. Set the vibe!",
+    "Kinda sad. Help me change my mood.",
+    "Like going on a walk. Need a cinematic soundtrack.",
+    "Need to focus. I need some hyped-up lyric-less songs.",
+    "Kinda numb. Help me feel something.",
+]
+
+function RotatingPlaceholder() {
+    const [index, setIndex] = React.useState(0)
+    const [visible, setVisible] = React.useState(true)
+
+    React.useEffect(() => {
+        const interval = setInterval(() => {
+            setVisible(false)
+            setTimeout(() => {
+                setIndex((i) => (i + 1) % PROMPTS.length)
+                setVisible(true)
+            }, 300)
+        }, 3000)
+        return () => clearInterval(interval)
+    }, [])
+
+    return (
+        <span
+            style={{
+                transition: "opacity 0.3s ease, transform 0.3s ease",
+                opacity: visible ? 1 : 0,
+                transform: visible ? "translateY(0)" : "translateY(-8px)",
+                display: "inline-block",
+            }}
+        >
+            {PROMPTS[index]}
+        </span>
+    )
+}
+
+function SongCarousel({
+    recommendations,
+    playingUrl,
+    togglePreview,
+}: {
+    recommendations: Recommendation[]
+    playingUrl: string | null
+    togglePreview: (url: string) => void
+}) {
+    const looped = [...recommendations, ...recommendations, ...recommendations]
+    const scrollRef = React.useRef<HTMLDivElement>(null)
+    const total = recommendations.length
+
+    React.useEffect(() => {
+        const el = scrollRef.current
+        if (!el) return
+        el.scrollLeft = total * (CARD + GAP)
+    }, [total])
+
+    function onScroll() {
+        const el = scrollRef.current
+        if (!el) return
+        const unit = CARD + GAP
+        if (el.scrollLeft < unit) {
+            el.scrollLeft += total * unit
+        } else if (el.scrollLeft >= total * 2 * unit) {
+            el.scrollLeft -= total * unit
+        }
+    }
+
+    return (
+        <div
+            ref={scrollRef}
+            onScroll={onScroll}
+            style={
+                {
+                    display: "flex",
+                    flexDirection: "row",
+                    gap: GAP,
+                    overflowX: "scroll",
+                    overflowY: "hidden",
+                    padding: "4px 16px",
+                    height: CARD + 8,
+                    flexShrink: 0,
+                    scrollSnapType: "x mandatory",
+                    scrollbarWidth: "none",
+                    WebkitOverflowScrolling: "touch",
+                } as React.CSSProperties
+            }
+        >
+            {looped.map((song, j) => {
+                const hasPreview = !!song.previewUrl
+                return (
+                    <div
+                        key={j}
+                        style={{
+                            flexShrink: 0,
+                            width: CARD,
+                            height: CARD,
+                            borderRadius: 16,
+                            overflow: "hidden",
+                            position: "relative",
+                            scrollSnapAlign: "start",
+                        }}
+                    >
+                        {song.albumArt ? (
+                            <a
+                                href={song.spotifyUrl || "#"}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                    position: "absolute",
+                                    inset: 0,
+                                    display: "block",
+                                }}
+                            >
+                                <img
+                                    src={song.albumArt}
+                                    alt={song.title}
+                                    style={{
+                                        width: "100%",
+                                        height: "100%",
+                                        objectFit: "cover",
+                                        display: "block",
+                                    }}
+                                />
+                            </a>
+                        ) : (
+                            <a
+                                href={song.spotifyUrl || "#"}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                    position: "absolute",
+                                    inset: 0,
+                                    background:
+                                        "linear-gradient(135deg, #2a2a2a, #1a1a1a)",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    fontSize: 48,
+                                    textDecoration: "none",
+                                }}
+                            >
+                                🎵
+                            </a>
+                        )}
+
+                        <div
+                            style={{
+                                position: "absolute",
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                padding: "10px 10px 0 10px",
+                                display: "flex",
+                                alignItems: "flex-start",
+                                justifyContent: "space-between",
+                                zIndex: 2,
+                            }}
+                        >
+                            <div
+                                style={{
+                                    flex: 1,
+                                    minWidth: 0,
+                                    paddingRight: 6,
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        fontSize: 13,
+                                        fontWeight: 700,
+                                        color: "#fff",
+                                        whiteSpace: "nowrap",
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        textShadow:
+                                            "0 1px 4px rgba(0,0,0,1), 0 0 16px rgba(0,0,0,1)",
+                                    }}
+                                >
+                                    {song.title}
+                                </div>
+                                <div
+                                    style={{
+                                        fontSize: 11,
+                                        color: "#fff",
+                                        marginTop: 2,
+                                        whiteSpace: "nowrap",
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        textShadow:
+                                            "0 1px 4px rgba(0,0,0,1), 0 0 16px rgba(0,0,0,1)",
+                                    }}
+                                >
+                                    {song.artist}
+                                </div>
+                            </div>
+                            {song.spotifyUrl && (
+                                <a
+                                    href={song.spotifyUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{
+                                        width: 28,
+                                        height: 28,
+                                        borderRadius: "50%",
+                                        background: "rgba(0,0,0,0.4)",
+                                        border: "1.5px solid rgba(255,255,255,0.9)",
+                                        color: "#fff",
+                                        fontSize: 20,
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        textDecoration: "none",
+                                        lineHeight: 1,
+                                        flexShrink: 0,
+                                        fontWeight: 300,
+                                        paddingBottom: 2,
+                                    }}
+                                >
+                                    +
+                                </a>
+                            )}
+                        </div>
+
+                        <div
+                            style={{
+                                position: "absolute",
+                                bottom: 0,
+                                left: 0,
+                                right: 0,
+                                padding: 10,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 6,
+                                zIndex: 2,
+                            }}
+                        >
+                            <button
+                                onClick={() =>
+                                    hasPreview &&
+                                    togglePreview(song.previewUrl!)
+                                }
+                                disabled={!hasPreview}
+                                style={
+                                    {
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 5,
+                                        backgroundColor: "#000000",
+                                        border: "none",
+                                        borderRadius: 20,
+                                        padding: "6px 12px 6px 9px",
+                                        color: "#ffffff",
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        fontFamily: "DM Sans, sans-serif",
+                                        cursor: hasPreview
+                                            ? "pointer"
+                                            : "default",
+                                        whiteSpace: "nowrap",
+                                        outline: "none",
+                                        boxShadow: "none",
+                                    } as React.CSSProperties
+                                }
+                            >
+                                <svg
+                                    width="13"
+                                    height="13"
+                                    viewBox="0 0 24 24"
+                                    fill="#ffffff"
+                                >
+                                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
+                                </svg>
+                                Preview song
+                            </button>
+                            <button
+                                onClick={() =>
+                                    hasPreview &&
+                                    togglePreview(song.previewUrl!)
+                                }
+                                disabled={!hasPreview}
+                                style={
+                                    {
+                                        width: 36,
+                                        height: 36,
+                                        borderRadius: "50%",
+                                        backgroundColor: "#ffffff",
+                                        border: "none",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        cursor: hasPreview
+                                            ? "pointer"
+                                            : "default",
+                                        flexShrink: 0,
+                                        boxShadow: "0 2px 8px rgba(0,0,0,0.6)",
+                                        outline: "none",
+                                    } as React.CSSProperties
+                                }
+                            >
+                                <div
+                                    style={{
+                                        width: 0,
+                                        height: 0,
+                                        borderStyle: "solid",
+                                        borderWidth: "6px 0 6px 11px",
+                                        borderColor:
+                                            "transparent transparent transparent #000000",
+                                        marginLeft: 2,
+                                    }}
+                                />
+                            </button>
+                        </div>
+                    </div>
+                )
+            })}
+        </div>
+    )
+}
+
+export default function DiscoveryChat() {
+    const [messages, setMessages] = React.useState<Message[]>([
+        { role: "assistant", content: "Hey, how are you feeling right now?" },
+    ])
+    const [input, setInput] = React.useState("")
+    const [loading, setLoading] = React.useState(false)
+    const [playingUrl, setPlayingUrl] = React.useState<string | null>(null)
+    const audioRef = React.useRef<HTMLAudioElement | null>(null)
+    const bottomRef = React.useRef<HTMLDivElement | null>(null)
+
+    React.useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+    }, [messages, loading])
+
+    const priorRecommendations = messages
+        .flatMap((m) => m.recommendations || [])
+        .map((r) => ({ title: r.title, artist: r.artist }))
+        .slice(-30)
+
+    async function onSend(e?: React.FormEvent) {
+        e?.preventDefault()
+        if (!input.trim()) return
+        const userMessage: Message = { role: "user", content: input.trim() }
+        setMessages((prev) => [...prev, userMessage])
+        setInput("")
+        setLoading(true)
+        try {
+            const res = await fetch(PIPEDREAM_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    messages: [{ role: "user", content: userMessage.content }],
+                    priorRecommendations,
+                }),
+            })
+            const data = await res.json()
+            if (data.ok && data.reply) {
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        role: "assistant",
+                        summary: data.reply.summary,
+                        recommendations: data.reply.recommendations,
+                    },
+                ])
+            } else {
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        role: "assistant",
+                        content: "Something went wrong. Try again!",
+                    },
+                ])
+            }
+        } catch {
+            setMessages((prev) => [
+                ...prev,
+                {
+                    role: "assistant",
+                    content: "Network error. Please try again.",
+                },
+            ])
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    function togglePreview(url: string) {
+        if (playingUrl === url) {
+            audioRef.current?.pause()
+            setPlayingUrl(null)
+        } else {
+            if (audioRef.current) audioRef.current.pause()
+            audioRef.current = new Audio(url)
+            audioRef.current.play()
+            audioRef.current.onended = () => setPlayingUrl(null)
+            setPlayingUrl(url)
+        }
+    }
+
+    return (
+        <div
+            style={{
+                width: "100%",
+                height: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+            }}
+        >
+            <div
+                style={{
+                    width: 420,
+                    height: 640,
+                    backgroundColor: "#0a0a0a",
+                    display: "flex",
+                    flexDirection: "column",
+                    fontFamily: "DM Sans, sans-serif",
+                    borderRadius: 24,
+                    overflow: "hidden",
+                    position: "relative",
+                }}
+            >
+                <div
+                    style={{
+                        flex: 1,
+                        overflowY: "auto",
+                        overflowX: "hidden",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                        paddingTop: 16,
+                        paddingBottom: 8,
+                        minHeight: 0,
+                    }}
+                >
+                    {messages.map((msg, i) => {
+                        if (msg.role === "user") {
+                            return (
+                                <div
+                                    key={i}
+                                    style={{
+                                        display: "flex",
+                                        justifyContent: "flex-end",
+                                        padding: "0 16px",
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            background: "#1DB954",
+                                            color: "#000",
+                                            borderRadius: "18px 18px 4px 18px",
+                                            padding: "10px 14px",
+                                            maxWidth: "75%",
+                                            fontSize: 13,
+                                            fontWeight: 500,
+                                            lineHeight: 1.4,
+                                            wordBreak: "break-word",
+                                        }}
+                                    >
+                                        {msg.content}
+                                    </div>
+                                </div>
+                            )
+                        }
+                        return (
+                            <div
+                                key={i}
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 8,
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        padding: "0 16px",
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            background: "#1e1e1e",
+                                            color: "#e8e8e8",
+                                            borderRadius: "18px 18px 18px 4px",
+                                            padding: "10px 14px",
+                                            maxWidth: "75%",
+                                            fontSize: 13,
+                                            lineHeight: 1.4,
+                                            wordBreak: "break-word",
+                                        }}
+                                    >
+                                        {msg.summary || msg.content}
+                                    </div>
+                                </div>
+                                {msg.recommendations &&
+                                    msg.recommendations.length > 0 && (
+                                        <SongCarousel
+                                            recommendations={
+                                                msg.recommendations
+                                            }
+                                            playingUrl={playingUrl}
+                                            togglePreview={togglePreview}
+                                        />
+                                    )}
+                            </div>
+                        )
+                    })}
+
+                    {loading && (
+                        <div style={{ display: "flex", padding: "0 16px" }}>
+                            <div
+                                style={{
+                                    background: "#1e1e1e",
+                                    color: "#e8e8e8",
+                                    borderRadius: "18px 18px 18px 4px",
+                                    padding: "12px 16px",
+                                    display: "flex",
+                                    gap: 4,
+                                    alignItems: "center",
+                                }}
+                            >
+                                {[0, 0.2, 0.4].map((delay, k) => (
+                                    <div
+                                        key={k}
+                                        style={{
+                                            width: 6,
+                                            height: 6,
+                                            borderRadius: "50%",
+                                            background: "#555",
+                                            animation: "bounce 1.2s infinite",
+                                            animationDelay: delay + "s",
+                                        }}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    <div ref={bottomRef} />
+                </div>
+
+                <div
+                    style={{
+                        display: "flex",
+                        gap: 8,
+                        padding: "10px 14px",
+                        background: "#0a0a0a",
+                        borderTop: "1px solid #1e1e1e",
+                        flexShrink: 0,
+                    }}
+                >
+                    <div style={{ flex: 1, position: "relative" }}>
+                        <input
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            onKeyDown={(e) => e.key === "Enter" && onSend()}
+                            disabled={loading}
+                            style={
+                                {
+                                    width: "100%",
+                                    background: "#1e1e1e",
+                                    border: "none",
+                                    borderRadius: 22,
+                                    padding: "9px 14px",
+                                    color: "#fff",
+                                    fontSize: 13,
+                                    fontFamily: "DM Sans, sans-serif",
+                                    outline: "none",
+                                    boxSizing: "border-box",
+                                } as React.CSSProperties
+                            }
+                        />
+                        {!input && (
+                            <div
+                                style={{
+                                    position: "absolute",
+                                    top: "50%",
+                                    left: 14,
+                                    transform: "translateY(-50%)",
+                                    color: "#666",
+                                    fontSize: 13,
+                                    fontFamily: "DM Sans, sans-serif",
+                                    pointerEvents: "none",
+                                    overflow: "hidden",
+                                    whiteSpace: "nowrap",
+                                }}
+                            >
+                                <RotatingPlaceholder />
+                            </div>
+                        )}
+                    </div>
+                    <button
+                        onClick={onSend}
+                        disabled={loading || !input.trim()}
+                        style={
+                            {
+                                backgroundColor: "#1DB954",
+                                color: "#000",
+                                border: "none",
+                                borderRadius: 22,
+                                padding: "9px 16px",
+                                fontSize: 13,
+                                fontWeight: 600,
+                                fontFamily: "DM Sans, sans-serif",
+                                cursor: "pointer",
+                                flexShrink: 0,
+                                opacity: loading || !input.trim() ? 0.4 : 1,
+                            } as React.CSSProperties
+                        }
+                    >
+                        Send
+                    </button>
+                </div>
+
+                <style
+                    dangerouslySetInnerHTML={{
+                        __html: "@keyframes bounce { 0%, 80%, 100% { transform: translateY(0); } 40% { transform: translateY(-5px); } }",
+                    }}
+                />
+            </div>
+        </div>
+    )
+}
